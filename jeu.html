@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jeu de mélange de numéros</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(to right, #e0eafc, #cfdef3);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 30px 10px;
+      min-height: 100vh;
+    }
+
+    h1 {
+      font-size: 28px;
+      margin-bottom: 20px;
+      color: #333;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .controls input,
+    .controls select,
+    .controls button {
+      padding: 10px;
+      font-size: 16px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+
+    .grid {
+      display: grid;
+      gap: 8px;
+      margin-bottom: 20px;
+      transition: all 0.3s ease;
+    }
+
+    .cell {
+      width: 60px;
+      height: 60px;
+      font-size: 20px;
+      font-weight: bold;
+      color: #fff;
+      background-color: #4a90e2;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: transform 0.2s ease;
+    }
+
+    .cell:active {
+      transform: scale(0.95);
+    }
+
+    .empty {
+      background-color: #f4f4f4;
+      border: 2px dashed #aaa;
+      cursor: default;
+    }
+
+    .status {
+      font-size: 16px;
+      margin-bottom: 10px;
+    }
+
+    .message {
+      background-color: #d4edda;
+      color: #155724;
+      border: 1px solid #c3e6cb;
+      padding: 15px;
+      border-radius: 8px;
+      max-width: 300px;
+      text-align: center;
+      animation: fadeIn 1s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: scale(0.8); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    @media (max-width: 500px) {
+      .cell {
+        width: 45px;
+        height: 45px;
+        font-size: 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h1>🧠 Mélange de numéros</h1>
+
+  <div class="controls">
+    <label>Nom :
+      <input type="text" id="playerName" placeholder="Entrer votre nom">
+    </label>
+    <label>Difficulté :
+      <select id="difficulty">
+        <option value="4">Facile (4x4)</option>
+        <option value="5">Difficile (5x5)</option>
+      </select>
+    </label>
+    <button onclick="startGame()">Lancer le jeu</button>
+  </div>
+
+  <div class="status" id="status">Clics : 0 | Temps : 00:00 | Meilleur temps : --</div>
+  <div class="grid" id="grid"></div>
+  <div id="message"></div>
+
+  <script>
+    let size = 4;
+    let numbers = [];
+    let emptyIndex;
+    let clickCount = 0;
+    let startTime;
+    let timerInterval;
+    let bestTime = localStorage.getItem('bestTime') || null;
+
+    const grid = document.getElementById('grid');
+    const statusText = document.getElementById('status');
+    const messageDiv = document.getElementById('message');
+
+    function shuffleArray(array) {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+    }
+
+    function createGrid() {
+      grid.innerHTML = '';
+      grid.style.gridTemplateColumns = `repeat(${size}, auto)`;
+      numbers.forEach((num, index) => {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        if (num === 0) {
+          cell.classList.add('empty');
+          emptyIndex = index;
+        } else {
+          cell.textContent = num;
+          cell.addEventListener('click', () => moveTile(index));
+        }
+        grid.appendChild(cell);
+      });
+    }
+
+    function startGame() {
+      const player = document.getElementById('playerName').value.trim();
+      if (!player) {
+        alert("Entrez votre nom !");
+        return;
+      }
+
+      size = parseInt(document.getElementById('difficulty').value);
+      const total = size * size;
+      numbers = [...Array(total).keys()];
+      shuffleArray(numbers);
+
+      while (!isSolvable(numbers)) shuffleArray(numbers);
+
+      clickCount = 0;
+      startTime = new Date();
+      clearInterval(timerInterval);
+      timerInterval = setInterval(updateStatus, 1000);
+      createGrid();
+      updateStatus();
+      messageDiv.innerHTML = '';
+    }
+
+    function moveTile(index) {
+      const validMoves = [index - 1, index + 1, index - size, index + size];
+      if (!validMoves.includes(emptyIndex)) return;
+
+      if (
+        (index === emptyIndex - 1 && index % size !== size - 1) ||
+        (index === emptyIndex + 1 && index % size !== 0) ||
+        (index === emptyIndex - size) ||
+        (index === emptyIndex + size)
+      ) {
+        [numbers[index], numbers[emptyIndex]] = [numbers[emptyIndex], numbers[index]];
+        emptyIndex = index;
+        clickCount++;
+        createGrid();
+        updateStatus();
+        checkWin();
+      }
+    }
+
+    function updateStatus() {
+      const now = new Date();
+      const seconds = Math.floor((now - startTime) / 1000);
+      const formattedTime = formatTime(seconds);
+      const bestFormatted = bestTime ? formatTime(bestTime) : '--';
+      statusText.textContent = `Clics : ${clickCount} | Temps : ${formattedTime} | Meilleur temps : ${bestFormatted}`;
+    }
+
+    function formatTime(seconds) {
+      const m = String(Math.floor(seconds / 60)).padStart(2, '0');
+      const s = String(seconds % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function checkWin() {
+      const winArray = [...Array(size * size - 1).keys()].map(n => n + 1).concat(0);
+      if (JSON.stringify(numbers) === JSON.stringify(winArray)) {
+        clearInterval(timerInterval);
+        const name = document.getElementById('playerName').value.trim();
+        const timeTaken = Math.floor((new Date() - startTime) / 1000);
+
+        if (!bestTime || timeTaken < bestTime) {
+          bestTime = timeTaken;
+          localStorage.setItem('bestTime', bestTime);
+        }
+
+        messageDiv.innerHTML = `
+          <div class="message">
+            🥳 <strong>Félicitations ${name} !</strong><br>
+            Score : ${clickCount} clics<br>
+            Temps : ${formatTime(timeTaken)}
+          </div>`;
+      }
+    }
+
+    function isSolvable(array) {
+      let invCount = 0;
+      for (let i = 0; i < array.length - 1; i++) {
+        for (let j = i + 1; j < array.length; j++) {
+          if (array[i] && array[j] && array[i] > array[j]) invCount++;
+        }
+      }
+      if (size % 2 === 1) return invCount % 2 === 0;
+      const rowFromBottom = size - Math.floor(array.indexOf(0) / size);
+      return (rowFromBottom % 2 === 0) !== (invCount % 2 === 0);
+    }
+  </script>
+</body>
+</html>
